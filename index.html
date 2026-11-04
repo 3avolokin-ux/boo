@@ -233,6 +233,17 @@
   .jnav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
   .jnav .ttl{flex:1;text-align:center;font-weight:800;font-size:16px}
   [data-skin="garmin"] .jwrap{border-radius:3px}
+  .tglrow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-bottom:8px;box-shadow:var(--shadow)}
+  .tglrow .t{font-weight:700;font-size:14.5px}
+  .tglrow .s{color:var(--mut);font-size:12.5px;margin-top:2px}
+  .tgl{position:relative;width:50px;height:30px;flex:0 0 auto}
+  .tgl input{opacity:0;width:0;height:0;position:absolute}
+  .tgl .sl{position:absolute;inset:0;background:var(--card2);border:1px solid var(--line2);border-radius:999px;transition:.15s;cursor:pointer}
+  .tgl .sl:before{content:"";position:absolute;width:24px;height:24px;left:2px;top:2px;background:var(--mut);border-radius:50%;transition:.15s}
+  .tgl input:checked + .sl{background:var(--g1);border-color:var(--g1)}
+  .tgl input:checked + .sl:before{left:22px;background:var(--on-g)}
+  [data-skin="garmin"] .tglrow,[data-skin="garmin"] .tgl .sl{border-radius:3px}
+  [data-skin="garmin"] .tgl .sl:before{border-radius:2px}
 </style>
 
 <div id="sync" style="position:fixed;inset:0;background:var(--bg);z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px"><div style="font:800 22px/1 'Manrope',sans-serif;color:var(--ink)">VOIN TEAM</div><div style="color:var(--mut);font-size:13px;letter-spacing:.3px">Загрузка...</div></div>
@@ -275,7 +286,7 @@ var FIREBASE_CONFIG = {
   appId: "1:32937303865:web:a1d40eb2f8e9f3101492e8"
 };
 var FIREBASE_ENABLED = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
-var BUILD='сборка 10 · 26 октября 2026';
+var BUILD='сборка 11 · 4 ноября 2026';
 function gidx(gid){for(var i=0;i<state.groups.length;i++){if(state.groups[i].id===gid)return i;}return 0;}
 function gvar(gid){return '--g'+((gidx(gid)%6)+1);}
 function gcol(gid){return getComputedStyle(document.documentElement).getPropertyValue(gvar(gid)).trim()||'#888';}
@@ -430,9 +441,14 @@ function attn(ic,icon,tt,ss,cb){var r=el('<div class="att"><div class="ic '+ic+'
 
 /* Оплаты */
 function dueMonthKey(s){var pt=paidThrough(s),cur=mk(new Date());if(!pt)return cur;var n=nextMonthKey(pt);return n>cur?n:cur;}
-function payNow(s){payMonthsAdd(s,1);save();render();}
+function payPopupOn(){return state.settings.payPopup!==false;}
+function payDoneSheet(s){var sh=document.getElementById('sheet');
+  var line=isManualPay()?('Деньги записаны. Срок не менялся: '+(s.paidUntil?('оплачен до '+humanD(s.paidUntil)):'дата не задана')):('Оплата продлена до '+(s.paidUntil?humanD(s.paidUntil):'')); 
+  sh.innerHTML='<h3>Готово</h3><div class="muted" style="margin-bottom:12px">'+esc(s.name)+'</div><div style="font-size:19px;font-weight:800;line-height:1.3;margin-bottom:18px">'+line+'</div><button class="btn acc" id="okb">Ок</button>';
+  openM();document.getElementById('okb').onclick=closeM;}
+function payNow(s){payMonthsAdd(s,1);save();render();if(payPopupOn())payDoneSheet(s);}
 function isManualPay(){return state.settings.payMode==='manual';}
-function defaultPayStart(s){var t=dstr(new Date());return (s.paidUntil&&s.paidUntil>=addMonthsD(t,-1))?s.paidUntil:t;}
+function defaultPayStart(s){return s.paidUntil||dstr(new Date());}
 function payMonthsAdd(s,n,from){if(!s.payments)s.payments=[];var today=dstr(new Date());
   if(isMonthMode()&&isManualPay()){s.payments.push({at:today,amt:(priceOf(s)*n)||null,months:n,manual:true});}
   else if(isMonthMode()){var base=from||defaultPayStart(s);var nu=addMonthsD(base,n);s.payments.push({at:today,from:base,amt:(priceOf(s)*n)||null,months:n,prevUntil:s.paidUntil||null});s.paidUntil=nu;}
@@ -653,6 +669,7 @@ function renderRoster(v){
 }
 
 /* Настройки */
+function tglRow(title,sub,checked,cb){var r=el('<div class="tglrow"><div style="min-width:0"><div class="t">'+title+'</div><div class="s">'+sub+'</div></div><label class="tgl"><input type="checkbox" '+(checked?'checked':'')+'><span class="sl"></span></label></div>');r.querySelector('input').onchange=function(e){cb(e.target.checked);};return r;}
 function renderSettings(v){
   v.appendChild(el('<h2 class="sec">Вид приложения</h2>'));
   var sk=state.settings.skin||'standard';
@@ -677,7 +694,8 @@ function renderSettings(v){
     r.onclick=function(){schedSheet(g);};v.appendChild(r);});
 
   v.appendChild(el('<h2 class="sec">Правила оплаты</h2>'));
-  v.appendChild((function(){var r=el('<div class="row2"><div><div class="t">Срок после оплаты</div><div class="s">'+(isManualPay()?'только вручную · оплата дату не двигает':'продлевается автоматически')+'</div></div><div class="arr">›</div></div>');r.onclick=function(){rulesSheet();};return r;})());
+  v.appendChild(tglRow('Продлевать срок автоматически','вкл: оплата двигает «оплачен до» от конца прошлого периода. выкл: дату меняешь только ты',!isManualPay(),function(on){state.settings.payMode=on?'auto':'manual';save();render();}));
+  v.appendChild(tglRow('Окно после оплаты','показывать «Оплата продлена до…» после приема денег',payPopupOn(),function(on){state.settings.payPopup=!!on;save();}));
   v.appendChild((function(){var r=el('<div class="row2"><div><div class="t">Стоимость абонемента</div><div class="s">для новых учеников · у каждого своя в карточке</div></div><div class="v mono" style="font-weight:800">'+(+state.settings.monthPrice?rub(state.settings.monthPrice):'не задана')+'</div></div>');r.onclick=function(){rulesSheet();};return r;})());
   v.appendChild((function(){var r=el(isMonthMode()?'<div class="row2"><div><div class="t">Абонемент</div><div class="s">помесячный · без лимита занятий</div></div><div class="arr">›</div></div>':'<div class="row2"><div><div class="t">Занятий в абонементе</div><div class="s">списывается за приход и пропуск без справки</div></div><div class="v mono" style="font-weight:800">'+SPM()+'</div></div>');r.onclick=function(){rulesSheet();};return r;})());
   if(!isMonthMode())v.appendChild((function(){var r=el('<div class="row2"><div><div class="t">День оплаты</div><div class="s">после этого числа неоплатившие в должниках</div></div><div class="v mono" style="font-weight:800">'+state.settings.payDay+'</div></div>');r.onclick=function(){rulesSheet();};return r;})());
@@ -739,7 +757,7 @@ function paySheet(s){
       '<button class="btn acc" id="do">Оплатил за '+n+' '+(n===1?'месяц':(n<5?'месяца':'месяцев'))+'</button>'+(hasPay?'<button class="btn ghost" id="un">Отменить последнюю оплату</button>':'')+'<div class="link" id="cl">Закрыть</div>';
     sh.querySelectorAll('#mseg button').forEach(function(b){if(+b.getAttribute('data-m')===n)b.classList.add('on');b.onclick=function(){n=+b.getAttribute('data-m');draw();};});
     var pdI=document.getElementById('pdate');if(pdI)pdI.onchange=function(){payDate=pdI.value||defaultPayStart(s);draw();};
-    document.getElementById('do').onclick=function(){payMonthsAdd(s,n,isMonthMode()?payDate:null);save();closeM();render();};
+    document.getElementById('do').onclick=function(){payMonthsAdd(s,n,isMonthMode()?payDate:null);save();closeM();render();if(payPopupOn())payDoneSheet(s);};
     var u=document.getElementById('un');if(u)u.onclick=function(){undoPay(s);save();closeM();render();};
     document.getElementById('cl').onclick=closeM;
   }
@@ -780,9 +798,6 @@ function schedSheet(g){
 function rulesSheet(){
   var sh=document.getElementById('sheet');
   sh.innerHTML='<h3>Правила оплаты</h3>'+
-    '<label class="lbl">Срок после оплаты</label>'+
-    '<div class="opt '+(isManualPay()?'':'on')+'" data-pm="auto"><span class="d" style="background:var(--g1)"></span>Продлевать автоматически</div>'+
-    '<div class="opt '+(isManualPay()?'on':'')+'" data-pm="manual"><span class="d" style="background:var(--g2)"></span>Только вручную · оплата дату не двигает</div>'+
     '<label class="lbl">Тип абонемента</label>'+
     '<div class="opt '+(isMonthMode()?'on':'')+'" data-st="month"><span class="d" style="background:var(--g1)"></span>Помесячный · без лимита занятий</div>'+
     '<div class="opt '+(isMonthMode()?'':'on')+'" data-st="pack"><span class="d" style="background:var(--g3)"></span>Пакет занятий · списывается за приход</div>'+
@@ -795,7 +810,6 @@ function rulesSheet(){
     '<div class="opt '+(state.settings.carryMode==='topup'?'on':'')+'" data-c="topup"><span class="d" style="background:var(--g2)"></span>Платит меньшей суммой (до 12)</div>')+
     '<button class="btn acc" id="sv">Сохранить</button><div class="link" id="cl">Закрыть</div>';
   openM();
-  sh.querySelectorAll('[data-pm]').forEach(function(o){o.onclick=function(){state.settings.payMode=o.getAttribute('data-pm');save();rulesSheet();};});
   sh.querySelectorAll('[data-st]').forEach(function(o){o.onclick=function(){state.settings.subType=o.getAttribute('data-st');save();rulesSheet();};});
   sh.querySelectorAll('[data-c]').forEach(function(o){o.onclick=function(){state.settings.carryMode=o.getAttribute('data-c');sh.querySelectorAll('[data-c]').forEach(function(x){x.classList.remove('on');});o.classList.add('on');};});
   document.getElementById('sv').onclick=function(){var _spm=document.getElementById('spm');if(_spm)state.settings.sessionsPerMonth=+_spm.value||12;state.settings.monthPrice=+document.getElementById('mprice').value||0;var _pd=document.getElementById('pd');if(_pd)state.settings.payDay=+_pd.value||5;save();closeM();render();};
