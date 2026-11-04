@@ -286,7 +286,7 @@ var FIREBASE_CONFIG = {
   appId: "1:32937303865:web:a1d40eb2f8e9f3101492e8"
 };
 var FIREBASE_ENABLED = !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
-var BUILD='сборка 11 · 4 ноября 2026';
+var BUILD='сборка 14 · 4 ноября 2026';
 function gidx(gid){for(var i=0;i<state.groups.length;i++){if(state.groups[i].id===gid)return i;}return 0;}
 function gvar(gid){return '--g'+((gidx(gid)%6)+1);}
 function gcol(gid){return getComputedStyle(document.documentElement).getPropertyValue(gvar(gid)).trim()||'#888';}
@@ -316,6 +316,7 @@ function balText(s){if(isMonthMode()){var pu=s.paidUntil;return pu?(unpaid(s,new
 function tparts(t){var m=/^\s*(\d{1,2})[:.](\d{1,2})\s*$/.exec(String(t||''));return m?[Math.min(23,+m[1]),Math.min(59,+m[2])]:[0,0];}
 function tnorm(t){var p=tparts(t);return pad(p[0])+':'+pad(p[1]);}
 function addMonthsD(ds,n){var y=+ds.slice(0,4),mo=+ds.slice(5,7)-1,d=+ds.slice(8,10);var t=new Date(y,mo+n,1);var last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();t.setDate(Math.min(d,last));return dstr(t);}
+function addDaysD(ds,k){var d=new Date(ds+'T00:00:00');d.setDate(d.getDate()+k);return dstr(d);}
 function daysTo(ds,t){return Math.round((new Date(ds+'T00:00:00')-new Date(dstr(t)+'T00:00:00'))/86400000);}
 function medOk(s,t){if(!s.med||!s.med.until)return false;return s.med.until>=dstr(t);}
 function marksSorted(s){var a=s.attendance||{};return Object.keys(a).sort().map(function(d){return a[d];});}
@@ -443,15 +444,18 @@ function attn(ic,icon,tt,ss,cb){var r=el('<div class="att"><div class="ic '+ic+'
 function dueMonthKey(s){var pt=paidThrough(s),cur=mk(new Date());if(!pt)return cur;var n=nextMonthKey(pt);return n>cur?n:cur;}
 function payPopupOn(){return state.settings.payPopup!==false;}
 function payDoneSheet(s){var sh=document.getElementById('sheet');
-  var line=isManualPay()?('Деньги записаны. Срок не менялся: '+(s.paidUntil?('оплачен до '+humanD(s.paidUntil)):'дата не задана')):('Оплата продлена до '+(s.paidUntil?humanD(s.paidUntil):'')); 
-  sh.innerHTML='<h3>Готово</h3><div class="muted" style="margin-bottom:12px">'+esc(s.name)+'</div><div style="font-size:19px;font-weight:800;line-height:1.3;margin-bottom:18px">'+line+'</div><button class="btn acc" id="okb">Ок</button>';
-  openM();document.getElementById('okb').onclick=closeM;}
+  sh.innerHTML='<h3>Готово</h3><div class="muted" style="margin-bottom:10px">'+esc(s.name)+'</div>'+
+    '<div style="font-size:16px;font-weight:800;margin-bottom:6px">'+(isManualPay()?'Деньги записаны · оплачен до':'Оплата продлена до')+'</div>'+
+    '<input class="field" type="date" id="pdn" value="'+(s.paidUntil||'')+'" style="font-size:19px;font-weight:700">'+
+    '<button class="btn acc" id="okb">Ок</button>';
+  openM();
+  document.getElementById('okb').onclick=function(){var v=document.getElementById('pdn').value||null;if(v!==(s.paidUntil||null)){s.paidUntil=v;save();render();}closeM();};}
 function payNow(s){payMonthsAdd(s,1);save();render();if(payPopupOn())payDoneSheet(s);}
 function isManualPay(){return state.settings.payMode==='manual';}
 function defaultPayStart(s){return s.paidUntil||dstr(new Date());}
 function payMonthsAdd(s,n,from){if(!s.payments)s.payments=[];var today=dstr(new Date());
   if(isMonthMode()&&isManualPay()){s.payments.push({at:today,amt:(priceOf(s)*n)||null,months:n,manual:true});}
-  else if(isMonthMode()){var base=from||defaultPayStart(s);var nu=addMonthsD(base,n);s.payments.push({at:today,from:base,amt:(priceOf(s)*n)||null,months:n,prevUntil:s.paidUntil||null});s.paidUntil=nu;}
+  else if(isMonthMode()){var base=from||defaultPayStart(s);var nu=(s.paidUntil&&base===s.paidUntil)?addMonthsD(base,n):addDaysD(addMonthsD(base,n),-1);s.payments.push({at:today,from:base,amt:(priceOf(s)*n)||null,months:n,prevUntil:s.paidUntil||null});s.paidUntil=nu;}
   else{monthsChain(dueMonthKey(s),n).forEach(function(m){s.payments.push({m:m,amt:priceOf(s)||null});});}}
 function undoPay(s){var ps=s.payments||[];if(!ps.length)return;
   if(isMonthMode()){var last=ps[ps.length-1];ps.pop();if(last&&typeof last==='object'&&last.manual){/* дата не трогалась - не трогаем и при отмене */}else if(last&&typeof last==='object'&&last.at!==undefined&&('prevUntil' in last))s.paidUntil=last.prevUntil||null;else s.paidUntil=s.paidUntil?addMonthsD(s.paidUntil,-1):null;}
@@ -748,7 +752,7 @@ function paySheet(s){
   function draw(){
     var now=new Date(),today=dstr(now),pt=paidThrough(s),hasPay=(s.payments||[]).length>0,info;
     if(isMonthMode()&&isManualPay()){info='<div class="row2" style="margin-bottom:12px"><div><div class="t">Оплачен до</div><div class="s">дата меняется только вручную, в карточке ученика</div></div><div class="v mono" style="font-weight:800">'+(s.paidUntil?humanD(s.paidUntil):'не задана')+'</div></div>';}
-    else if(isMonthMode()){var base=payDate,nu=addMonthsD(base,n);
+    else if(isMonthMode()){var base=payDate,nu=(s.paidUntil&&base===s.paidUntil)?addMonthsD(base,n):addDaysD(addMonthsD(base,n),-1);
       info='<div class="row2" style="margin-bottom:12px"><div><div class="t">Будет оплачен до</div><div class="s">'+(s.paidUntil?('сейчас до '+humanD(s.paidUntil)):'сейчас не оплачен')+'</div></div><div class="v mono" style="font-weight:800">'+humanD(nu)+'</div></div>';}
     else{info='<div class="row2" style="margin-bottom:12px"><div><div class="t">Месяцы</div><div class="s" id="mlabel">'+monthsChain(dueMonthKey(s),n).map(function(m){return MNF[+m.slice(5)];}).join(', ')+'</div></div><div class="v mono" style="font-weight:800">'+((SPM()*n))+' зан.</div></div>';}
     sh.innerHTML='<h3>Оплата · '+esc(s.name)+'</h3><div class="muted">'+(isMonthMode()?'Абонемент на месяц с даты оплаты.':'Абонемент '+SPM()+' занятий в месяц.')+' Выбери, за сколько месяцев оплатил. Деньги остаются у тебя.</div>'+
